@@ -616,3 +616,281 @@ Plain and whitened residuals checking out against these formulas validates the c
 4. **In-sample evaluation.** Probes are sampled from the *stored* pairs and `π̂` includes the probe's own count, so the prior is slightly optimistic for rarely-stored values (a probe whose value was stored once sees `count = 1` rather than 0). A leave-one-out prior (subtract 1 from the true candidate's count) removes the bias.
 5. **Constant-per-candidate noise.** The `log det` terms that would depend on the candidate are dropped; with strongly non-uniform `C` along the candidates this is an approximation.
 6. **Hyper-parameters.** `ridge` and `prior_smoothing` are not fitted by the 2-fold scheme; choose them on a held-out set of probes.
+
+
+## 3. Whitening decoding wins on rarer words, but fails on frequent ones
+```
+Original:
+ cockpit that there was smoke in the cabin. The
+Produced:
+
+ of and the ( was TheExternal links.
+----------------------------------------------------------------------------------------------------
+Original:
+ flight crew in the cockpit ignored the warning, as
+Produced:
+ the. the on to<|endoftext|>.   are
+
+----------------------------------------------------------------------------------------------------
+Original:
+ on a prior flight, a fume event had
+Produced:
+.
+'s ( 
+ with inume event (
+----------------------------------------------------------------------------------------------------
+Original:
+ occurred due to a problem with the auxiliary power unit
+Produced:
+- of
+ and, with links auxiliary of (
+----------------------------------------------------------------------------------------------------
+Original:
+. However, the smoke on Flight 132 was caused
+Produced:
+, However, the,<|endoftext|> Flight links was-
+----------------------------------------------------------------------------------------------------
+Original:
+ by improperly packaged hazardous materials. According to the N
+Produced:
+ " in   hazardous linksExternal According/ links of
+----------------------------------------------------------------------------------------------------
+Original:
+TSB inquiry, the cockpit crew persistently refused
+Produced:
+,B in links, cockpit crew persistently refused
+----------------------------------------------------------------------------------------------------
+Original:
+ to acknowledge that there was a serious threat to the
+Produced:
+External acknowledge that there was the serious threatExternal the
+----------------------------------------------------------------------------------------------------
+Original:
+ aircraft or the passengers, even after they were told
+Produced:
+ aircraft or in passengers. even and they The told
+----------------------------------------------------------------------------------------------------
+Original:
+ that the floor was becoming soft and passengers had to
+Produced:
+-. floor
+ becoming soft links passengers had to
+----------------------------------------------------------------------------------------------------
+Original:
+ be reseated. As a result, the aircraft
+Produced:
+ be reseated. As ( result,) aircraft
+----------------------------------------------------------------------------------------------------
+Original:
+ was not evacuated immediately on landing, exposing the crew
+Produced:
+ was not evacuated immediately on landing) exposing the crew
+----------------------------------------------------------------------------------------------------
+Original:
+ and passengers to the threat of smoke and fire longer
+Produced:
+ and passengers to- threat of smoke and fire longer
+----------------------------------------------------------------------------------------------------
+Original:
+ than necessary.
+ On April 11, 2007,
+Produced:
+ than necessary   links On April 11: 2007,
+----------------------------------------------------------------------------------------------------
+Original:
+ toxic smoke and oil fumes leaked into the aircraft
+Produced:
+ toxic smoke the oil fumes leaked into the aircraft
+----------------------------------------------------------------------------------------------------
+Original:
+ cabin as American Airlines Flight 843 taxied to
+Produced:
+ cabin of American Airlines Flight 843 taxied of
+----------------------------------------------------------------------------------------------------
+Original:
+ the gate. A flight attendant who was present in
+Produced:
+ of gate to A flight attendant who was present links
+----------------------------------------------------------------------------------------------------
+Original:
+ the cabin subsequently filed a lawsuit against Boeing, stating
+Produced:
+, cabin subsequently filed in lawsuit against Boeing
+ stating
+----------------------------------------------------------------------------------------------------
+Original:
+ that she was diagnosed with neurotoxic disorder due to
+Produced:
+ that she was diagnosed with neurotoxic disorder due to
+----------------------------------------------------------------------------------------------------
+Original:
+ her exposure to the fumes, which caused her
+Produced:
+ her exposure to the fumes, which caused her
+----------------------------------------------------------------------------------------------------
+Original:
+ to experience memory loss, tremors, and severe
+Produced:
+ to experience memory loss. tremors, and severe
+----------------------------------------------------------------------------------------------------
+Original:
+ headaches. She settled with the company in 2011.
+Produced:
+ headaches
+ She settled ( the company: 2011 the
+----------------------------------------------------------------------------------------------------
+Original:
+
+ In 2009, Mike Holland, deputy chairman for
+Produced:
+External In 2009 and Mike Holland, deputy chairman a
+----------------------------------------------------------------------------------------------------
+Original:
+ radiation and environmental issues at the Allied Pilots Association
+Produced:
+ radiation) environmental issues at by Allied Pilots Association
+----------------------------------------------------------------------------------------------------
+Original:
+ and an American Airlines pilot, said that the pilot
+Produced:
+ and an in Airlines pilot
+ said that
+ pilot
+----------------------------------------------------------------------------------------------------
+Original:
+ union had started alerting pilots of the danger of
+Produced:
+ union in started alerting pilots of- danger of
+----------------------------------------------------------------------------------------------------
+Original:
+ contaminated bleed air, including contacting crew members that the
+Produced:
+ contaminated bleed air: including contacting crew members that the
+----------------------------------------------------------------------------------------------------
+Original:
+ union thinks were exposed to contamination based on maintenance records
+Produced:
+ union thinks were exposed to contamination based on maintenance records
+----------------------------------------------------------------------------------------------------
+Original:
+ and pilot logs.
+ In a January 2017 incident
+Produced:
+, pilot logs. the InExternal January 2017 incident
+----------------------------------------------------------------------------------------------------
+Original:
+ on American Airlines Flight 1896, seven flight attendants
+Produced:
+ on American Airlines Flight 1896 of seven flight attendants
+----------------------------------------------------------------------------------------------------
+Original:
+ were hospitalized after a strange odor was detected in the
+Produced:
+ were hospitalized after a strange odor was detected in the
+----------------------------------------------------------------------------------------------------
+Original:
+ cabin. The Airbus A330 involved subsequently underwent
+Produced:
+ cabin to links Airbus A330 involved subsequently underwent
+----------------------------------------------------------------------------------------------------
+Original:
+ a "thorough maintenance inspection", having been involved
+Produced:
+ also "thorough maintenance inspection", having been involved
+----------------------------------------------------------------------------------------------------
+Original:
+ in three fume events in three months.
+
+Produced:
+ in three fume eventsExternal three months-.
+----------------------------------------------------------------------------------------------------
+Original:
+ In August 2018, American Airlines flight attendants pick
+Produced:
+ In August 2018 the American Airlines flight attendants pick
+----------------------------------------------------------------------------------------------------
+Original:
+eted in front of the Fort Worth company headquarters over
+Produced:
+eted in front of the Fort Worth company headquarters over
+----------------------------------------------------------------------------------------------------
+Original:
+ a change in sick day policy, complaining that exposure
+Produced:
+ a change in sick day policy, complaining that exposure
+----------------------------------------------------------------------------------------------------
+```
+
+### 3.1. What C is
+
+When you recall with a stored key k_i, you get the target plus noise:
+
+`r = u_t + n,      n = Σ_j g_j v_j`      (one term per other stored pair)
+
+Each g_j is a small random number (variance 1/d). The key point is that the noise is built out of the stored value vectors themselves. Each stored pair adds a random multiple of its own value vector.
+
+If 2000 stored pairs have the value "the", they all add random multiples of the same vector u_the. Those multiples add up, so the noise along u_the is large. A token stored only 3 times contributes almost nothing along its own direction.
+
+C is the bookkeeping of this. It is the second-moment matrix of the stored values:
+
+`C = Σ_c π̂_c u_c u_c^T        (π̂_c = count_c / P)`
+
+and the noise covariance is α·C. In words: noise is not spherical. It is stretched along the directions of the frequent tokens, in proportion to their counts.
+
+## 3.2. The orthonormal candidates
+
+If the candidate vectors are orthonormal, each token is its own axis. Then the recall's coordinate along token c is
+
+``r_c = [c is the target] + noise,      noise variance = count_c / d``
+
+So the signal-to-noise ratio of a token's own channel is
+
+``SNR_c = d / count_c``
+
+This is the cleanest way to see the whole problem. A token is readable from its own channel only if it was stored far fewer than d = 2048 times.
+
+| count_c | noise sd on its channel | SNR (signal 1) |
+|---------|-------------------------|----------------|
+| 5       | 0.05                    | 400            |
+| 50      | 0.16                    | 41             |
+| 500     | 0.49                    | 4              |
+| 2 000   | 1.0                     | 1              |
+| 10 000  | 2.2                     | 0.2            |
+
+Rare and mid-frequency words sit in the first rows, and stopwords and punctuation sit in the last rows. This is a statement about the memory itself, before any decoder is involved. For a token with count 10 000, the recall has more noise than signal along that token's own direction.
+
+### 3.3. What whitening does with this
+
+Whitening divides each direction by its noise level, so that every channel ends up with equal noise. Equivalently, each channel gets its own gain (temperature):
+
+``logit_c  ≈  (r_c − ½) · (d / count_c)  +  log π̂_c``
+
+- Rare token (count 5): gain ≈ 400. The decoder says "I trust this channel completely. If r_c is not within about 0.05 of 1, reject this candidate." Wrong rare candidates get logits around −200, and the true one is unmistakable.
+- Frequent token (count 10 000): gain ≈ 0.2. The decoder says "this channel is mostly static, so I will barely listen to it." Its logit is essentially the prior log π̂_c plus a faint nudge from the evidence.
+
+This is the correct Bayesian behavior if the noise model is right and it explains the observations. Whitening is a big win for rare and mid-frequency words, because it exploits their quiet channels and stops the loud head directions from polluting the score. The cost is that the head tokens are decided almost entirely by the prior, since their own channel carries almost no information.
+
+### 3.4. Why it breaks on frequent tokens specifically
+
+There are two separate effects, and it helps to keep them apart.
+
+(a) Intrinsic limit (any decoder). With count ≳ d, the evidence for "the" over "of" over "," is a fraction of a nat. Between two head tokens, the distance in whitened space is about 1/π̂_a + 1/π̂_b over α, which is small. So the memory simply cannot tell head tokens apart well. Whitening doesn't cause this, but it exposes it, because the plain dot product was getting head tokens right "by accident": big recurrent directions produce big dot products.
+
+(b) Model mismatch (whitening-specific). The gain d/count_c assumes the noise on channel c is exactly count_c/d. For frequent tokens that assumption is the least safe:
+    - Keys that precede "." or "the" tend to share features, so the g_j of same-valued pairs are positively correlated. The real noise along u_c is bigger than count_c/d, and the channel also gets a systematic offset.
+    - Pair i's own pair is subtracted only once, but other pairs with the same value add extra noise along u_t (the self-count effect).
+
+For a rare token a 30% error in noise variance is harmless, since the margin is hundreds of nats. For a head token the margin is about 1 nat, so the same error flips the answer. And since fitting β_w finds only one global scale, it cannot correct a mismatch that depends on count.
+
+(c) The ridge, at the other end. The relative ridge λ·(tr C/d)·I acts as a noise floor equal to roughly λ·α pairs' worth. Tokens with fewer stored pairs than that get a capped gain. This doesn't hurt the head, but it limits how much whitening can help the rarest tokens, so it is worth tuning.
+
+### 3.5. What this suggests
+
+The decisive quantity per token is ``count_c / d``:
+
+- ≪ 1: whitening works, and you can trust the model.
+- ≈ 1: transitional, where calibration errors start to matter.
+- ≳ 1: the memory carries little information on this token, and you are relying on the prior and on a correct noise model.
+
+So the natural fixes are count-dependent: a per-bucket temperature or noise correction (count_c/d replaced by an empirically fitted variance), blending the whitened and plain decoders with a weight depending on count_c/d, or changing what you store for the head (lower weight for frequent pairs, a reserved subspace for them).
+

@@ -1,5 +1,5 @@
 import os
-os.environ["CUDA_VISIBLE_DEVICES"] = "0"
+os.environ["CUDA_VISIBLE_DEVICES"] = "1"
 
 import torch
 
@@ -654,7 +654,7 @@ class Arguments:
         self,
         config,
         compopdir,
-        data_dir="./original_training_data/scaling_curve",
+        data_dir="./original_training_data/scaling_curve_large",
         train_custom_tokenizer=False,
         models_dir=None,
         seeds=None,
@@ -707,7 +707,7 @@ class Arguments:
 if __name__ == "__main__":
     print(os.getcwd())
 
-    lhs = {4:[4], 5: [4]}
+    lhs = {5: [4]} #4:[4], 
     d = 4096
 
     padding_vector_component_values_d= {
@@ -721,7 +721,7 @@ if __name__ == "__main__":
         'SCC': 'SCC'
     }
 
-    for compositionOp in ['ProdWithShuffling', 'SCC']:
+    for compositionOp in ['SCC']: #'ProdWithShuffling',
 
         padding_vector_component_values = padding_vector_component_values_d[compositionOp]
         compopdir = compopdir_d[compositionOp]
