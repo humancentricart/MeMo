@@ -176,8 +176,8 @@ class MeMoPreTrainedModel(PreTrainedModel):
 #   fit_white_T_prior : whitened with fitted beta_scale + prior
 # fit_* coincide with bayes_* until MeMoLayer.set_beta_scale(...) is called with the fitted ratio.
 DECODER_NAMES = (
-    "dot_T1", "bayes_T", "bayes_T_prior", "fit_T", "fit_T_prior",
-    "white_T", "white_T_prior", "fit_white_T", "fit_white_T_prior",
+    "dot_T1", "bayes_T", "bayes_T_prior", #"fit_T", "fit_T_prior",
+    "white_T", "white_T_prior" #, "fit_white_T", "fit_white_T_prior",
 )
  
  

@@ -190,6 +190,8 @@ class CompositionOp(Enum):
     PRODWITHSHUFFLING = 4
     SUMTHENPRODWITHSHUFFLING = 5
     SCC = 6
+    SHSUM = 7
+    SHPROD = 8
 
 class MeMoLayer(Module):
     
@@ -216,6 +218,8 @@ class MeMoLayer(Module):
             CompositionOp.PRODWITHSHUFFLING,
             CompositionOp.SUMTHENPRODWITHSHUFFLING,
             CompositionOp.SCC,
+            CompositionOp.SHSUM,
+            CompositionOp.SHPROD,
         ):
             
             self.register_buffer(
@@ -420,7 +424,7 @@ class MeMoLayer(Module):
             sequence_encoding = F.normalize(sequence_encoding, p=2, dim=2)
             return sequence_encoding, None
         
-        elif self.compOp == CompositionOp.PRODWITHSHUFFLING:
+        elif self.compOp == CompositionOp.PRODWITHSHUFFLING or self.compOp == CompositionOp.SHPROD:
             sequence_encoding = self.prod_with_shuf(input_sequence)
             if DEBUGGING_PROJECTION:
                 self.inspect_tensor('output BEFOR NORM', sequence_encoding)
@@ -460,11 +464,24 @@ class MeMoLayer(Module):
             sequence_encoding = torch.sum(input_sequence,2)
             sequence_encoding = F.normalize(sequence_encoding, p=2, dim=2)
             return sequence_encoding, None
-        
+        elif self.compOp == CompositionOp.SHSUM:
+            sequence_encoding = self.sum_with_shuf(input_sequence)
+            if DEBUGGING_PROJECTION:
+                self.inspect_tensor('output BEFOR NORM', sequence_encoding)
+            sequence_encoding = F.normalize(sequence_encoding, p=2, dim=2)
+            if DEBUGGING_PROJECTION:
+                self.inspect_tensor('output', sequence_encoding)
+            return sequence_encoding, None
         else: 
             print("ERROR")
+
+    def sum_with_shuf(self, input_sequence):
+        B, L, H, D = input_sequence.shape
+        shuff = self.shuff.view(1, 1, H, D)
+        input_sequence = torch.gather(input_sequence, dim=-1, index=shuff.expand(B, L, H, D))
  
- 
+        return torch.sum(input_sequence,2)
+    
     def prod_with_shuf(self, input_sequence):
         B, L, H, D = input_sequence.shape
         shuff = self.shuff.view(1, 1, H, D)

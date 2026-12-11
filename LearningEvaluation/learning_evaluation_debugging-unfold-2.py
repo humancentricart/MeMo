@@ -671,7 +671,7 @@ class Arguments:
         self.data_dir = data_dir
         self.train_custom_tokenizer = train_custom_tokenizer
         self.models_dir = (
-            models_dir or f"models_wiki_20_6_{compopdir}{config['h']}|{config['l']}_new_decoders_V2"
+            models_dir or f"models_wiki_20_6_{compopdir}{config['h']}|{config['l']}_new_decoders_V3"
         )
         self.seeds = seeds if seeds is not None else [42]
         self.batch_size = batch_size
@@ -685,21 +685,21 @@ class Arguments:
         os.makedirs(output_dir, exist_ok=True)
         
         self.train_csv = (
-            train_csv or f"{output_dir}/memo_trained_wiki_20_6_{compopdir}{config['h']}|{config['l']}_new_decoders_V2.csv"
+            train_csv or f"{output_dir}/memo_trained_wiki_20_6_{compopdir}{config['h']}|{config['l']}_new_decoders_V3.csv"
         )
 
         output_dir = "results_ppl_train"
         os.makedirs(output_dir, exist_ok=True)
         
         self.eval_csv = (
-            eval_csv or f"{output_dir}/memo_ppl_train_eval_wiki_20_6_{compopdir}{config['h']}|{config['l']}_new_decoders_V2.csv"
+            eval_csv or f"{output_dir}/memo_ppl_train_eval_wiki_20_6_{compopdir}{config['h']}|{config['l']}_new_decoders_V3.csv"
         )
 
         output_dir = "results_mem_curve_eval"
         os.makedirs(output_dir, exist_ok=True)
 
         self.mem_curve_eval_csv = (
-            mem_curve_eval_csv or f"{output_dir}/mem_curve_eval_wiki_20_6_{compopdir}{config['h']}|{config['l']}_new_decoders_V2.csv"
+            mem_curve_eval_csv or f"{output_dir}/mem_curve_eval_wiki_20_6_{compopdir}{config['h']}|{config['l']}_new_decoders_V3.csv"
         )
 
 
@@ -707,7 +707,7 @@ class Arguments:
 if __name__ == "__main__":
     print(os.getcwd())
 
-    lhs = {5: [4]} #4:[4], 
+    lhs = {4:[4], 5: [4]} # 
     d = 4096
 
     padding_vector_component_values_d= {
@@ -718,10 +718,12 @@ if __name__ == "__main__":
     }
     compopdir_d = {
         'ProdWithShuffling': 'sumshuffnormprod',
-        'SCC': 'SCC'
+        'SCC': 'SCC',
+        'Sum': 'sum',
+        'Prod': 'prod'
     }
 
-    for compositionOp in ['SCC']: #'ProdWithShuffling',
+    for compositionOp in ['Prod']: #'SCC', 'ProdWithShuffling', 'Sum', 
 
         padding_vector_component_values = padding_vector_component_values_d[compositionOp]
         compopdir = compopdir_d[compositionOp]
