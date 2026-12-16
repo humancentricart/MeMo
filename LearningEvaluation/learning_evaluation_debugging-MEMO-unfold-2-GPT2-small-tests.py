@@ -1,5 +1,5 @@
 import os
-os.environ["CUDA_VISIBLE_DEVICES"] = "0"
+os.environ["CUDA_VISIBLE_DEVICES"] = "1"
 
 import torch
 
@@ -581,6 +581,22 @@ def experimental_management(params, memo_configs):
         # print(f"Evaluating PPL for {model_path}...")
         
         ckpt_cfg = convert_text_into_cfg(text=os.path.basename(model_path))
+
+        # Only evaluate checkpoints trained on selected datasets
+        # matching_dataset = next(
+        #     (
+        #         p for p in sample_datasets
+        #         if os.path.basename(p) == ckpt_cfg.get('data_name')
+        #     ),
+        #     None
+        # )
+
+        # if matching_dataset is None:
+        #     print(
+        #         f"Skipping {os.path.basename(model_path)}: "
+        #         f"dataset {ckpt_cfg.get('data_name')} is not selected."
+        #     )
+        #     continue
         
         # if not is_up_to_date(eval_df, ckpt_cfg, required_cols):
         #     # continue
@@ -602,10 +618,13 @@ def experimental_management(params, memo_configs):
 
 
         # Full evaluation: only on the final checkpoint
+        print(f"Evaluating PPL for {model_path}...")
+        
         data_path = next(
             p for p in sample_datasets
             if os.path.basename(p) == ckpt_cfg['data_name']
         )
+        
 
         data = load_dataset(data_dir=data_path)
         total_batches = (
@@ -752,7 +771,7 @@ if __name__ == "__main__":
     print(os.getcwd())
 
     lhs = {5: [4]}
-    ds = [1168, 3064]#, 5944, 10260]
+    ds = [5944, 10260]#[1168, 3064]#, 5944, 10260]
     for d in ds:
         print(f"Running for d={d}...")
         
@@ -773,7 +792,7 @@ if __name__ == "__main__":
             'ShProd': 'shprod'
         }
 
-        for compositionOp in ['SCC', 'ShSum', 'ShProd']: #['SCC', 'Prod', 'ProdWithShuffling', 'Sum', 'ShSum', 'ShProd']: 
+        for compositionOp in ['SCC']:#, 'ShSum', 'ShProd']: #['SCC', 'Prod', 'ProdWithShuffling', 'Sum', 'ShSum', 'ShProd']: 
 
             padding_vector_component_values = padding_vector_component_values_d[compositionOp]
             compopdir = compopdir_d[compositionOp]
