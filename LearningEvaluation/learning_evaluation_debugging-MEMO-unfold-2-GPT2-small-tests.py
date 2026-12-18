@@ -660,50 +660,49 @@ def experimental_management(params, memo_configs):
 
 
 
-        print(f"Evaluating memorization curve for {model_path}...")
+        # print(f"Evaluating memorization curve for {model_path}...")
+        # for mem_batch_path in memorized_batches:
+        #     batch_cfg = convert_text_into_cfg(text=os.path.basename(mem_batch_path.replace('.data_batch.json', '')))
+        #     if not equal_dicts(dict_a=ckpt_cfg, dict_b=batch_cfg, ignore_keys=['batch_id']): continue
+        #     data_batch_id = batch_cfg['batch_id']
+        #     ckpt_batch_id = ckpt_cfg['batch_id']
+        #     if ckpt_batch_id < data_batch_id: continue # TODO: ignore batches_id not seen by the checkpoints
+        #     _ckpt_cfg = ckpt_cfg.copy()
+        #     _ckpt_cfg['data_batch_id'] = data_batch_id
+        #     _ckpt_cfg['eval_batch_size'] = eval_batch_size if eval_batch_size is not None else 'nil'
+        #     if is_up_to_date(mem_curve_df, _ckpt_cfg, required_cols): continue
+        #     with open(mem_batch_path) as f:
+        #         batch_data = json.load(f)
+        #     results, debug_predictions = evaluate_single_batch_memo(
+        #         model_path=model_path,
+        #         batch_data=batch_data,
+        #         batch_size=eval_batch_size,
+        #         train_custom_tokenizer=train_custom_tokenizer,
+        #         truncation=params.truncation,
+        #         decoders=decoders,
+        #         topk=topk,
+        #         collect_debug=collect_debug,
+        #     )
 
-        for mem_batch_path in memorized_batches:
-            batch_cfg = convert_text_into_cfg(text=os.path.basename(mem_batch_path.replace('.data_batch.json', '')))
-            if not equal_dicts(dict_a=ckpt_cfg, dict_b=batch_cfg, ignore_keys=['batch_id']): continue
-            data_batch_id = batch_cfg['batch_id']
-            ckpt_batch_id = ckpt_cfg['batch_id']
-            if ckpt_batch_id < data_batch_id: continue # TODO: ignore batches_id not seen by the checkpoints
-            _ckpt_cfg = ckpt_cfg.copy()
-            _ckpt_cfg['data_batch_id'] = data_batch_id
-            _ckpt_cfg['eval_batch_size'] = eval_batch_size if eval_batch_size is not None else 'nil'
-            if is_up_to_date(mem_curve_df, _ckpt_cfg, required_cols): continue
-            with open(mem_batch_path) as f:
-                batch_data = json.load(f)
-            results, debug_predictions = evaluate_single_batch_memo(
-                model_path=model_path,
-                batch_data=batch_data,
-                batch_size=eval_batch_size,
-                train_custom_tokenizer=train_custom_tokenizer,
-                truncation=params.truncation,
-                decoders=decoders,
-                topk=topk,
-                collect_debug=collect_debug,
-            )
+        #     decoder_accuracy = {k[:-len('/accuracy')]: v for k, v in results.items() if k.endswith('/accuracy')}
+        #     print(f"batch accuracy: {results['accuracy']}")
+        #     print("per decoder: " + ", ".join(f"{n}={a:.3f}" for n, a in decoder_accuracy.items()))
+        #     # dump the debug predictions if the batch is recalled well by the legacy decoder or by any other
+        #     if max([results['accuracy']] + list(decoder_accuracy.values())) > .7:
+        #         debug_file = f"{os.path.join(debug_dir, convert_cfg_into_text(_ckpt_cfg))}.json"
+        #         if not os.path.exists(debug_file):
+        #             with open(debug_file, 'w') as f:
+        #                 json.dump(debug_predictions, f, indent=4)
 
-            decoder_accuracy = {k[:-len('/accuracy')]: v for k, v in results.items() if k.endswith('/accuracy')}
-            print(f"batch accuracy: {results['accuracy']}")
-            print("per decoder: " + ", ".join(f"{n}={a:.3f}" for n, a in decoder_accuracy.items()))
-            # dump the debug predictions if the batch is recalled well by the legacy decoder or by any other
-            if max([results['accuracy']] + list(decoder_accuracy.values())) > .7:
-                debug_file = f"{os.path.join(debug_dir, convert_cfg_into_text(_ckpt_cfg))}.json"
-                if not os.path.exists(debug_file):
-                    with open(debug_file, 'w') as f:
-                        json.dump(debug_predictions, f, indent=4)
-
-            key_cfg = _ckpt_cfg.copy()
-            _ckpt_cfg.update(results)
-            # model_memorization_curve.append(ckpt_cfg)
-            mem_curve_df = upsert_df_row(
-                df_list=mem_curve_df, 
-                update_entry=_ckpt_cfg, 
-                key_cfg=key_cfg,
-                csv_path=mem_curve_eval_csv
-            )
+        #     key_cfg = _ckpt_cfg.copy()
+        #     _ckpt_cfg.update(results)
+        #     # model_memorization_curve.append(ckpt_cfg)
+        #     mem_curve_df = upsert_df_row(
+        #         df_list=mem_curve_df, 
+        #         update_entry=_ckpt_cfg, 
+        #         key_cfg=key_cfg,
+        #         csv_path=mem_curve_eval_csv
+        #     )
 
     
 

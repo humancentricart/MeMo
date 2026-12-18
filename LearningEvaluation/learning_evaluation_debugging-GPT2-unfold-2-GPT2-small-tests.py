@@ -151,7 +151,8 @@ def train_model(models_dir, model_cfg, train_cfg, data, save_every_k_batches, tr
                 with torch.autocast('cuda', dtype=torch.bfloat16, enabled=use_bf16):
                     out = model(input_ids=enc['input_ids'], attention_mask=enc['attention_mask'], labels=labels)
                 out.loss.backward()
-                torch.nn.utils.clip_grad_norm_(model.parameters(), train_cfg['max_grad_norm'])
+                # NO CLIP: MeMo's original script does not clip gradients, and we want to see the effect of that on memorization.
+                # torch.nn.utils.clip_grad_norm_(model.parameters(), train_cfg['max_grad_norm'])
                 optimizer.step()
                 optimizer.zero_grad(set_to_none=True)
                 pbar.set_postfix(loss=f"{out.loss.item():.4f}")
@@ -332,6 +333,20 @@ def evaluate_model(model_path, eval_datasets, truncation, batch_size, topk=DEFAU
     del model, tokenizer
     torch.cuda.empty_cache()
     return results, debug_predictions
+
+
+def evaluate_pretrained_model(model_name, data, truncation, batch_size, topk=DEFAULT_TOPK,
+                              use_bf16=True):
+    """Run the existing next-token evaluation on a dataset using pretrained weights."""
+    seed_everything(42)
+    model, tokenizer = load_checkpoint(model_name)
+    data_iter = data['train'].iter(batch_size=batch_size)
+    results, _ = compute_ppl(
+        model, tokenizer, data_iter, truncation, topk=topk, collect_debug=False, use_bf16=use_bf16
+    )
+    del model, tokenizer
+    torch.cuda.empty_cache()
+    return results
 
 
 def evaluate_single_batch_model(model_path, batch_data, truncation, batch_size, topk=DEFAULT_TOPK,
@@ -632,44 +647,87 @@ def experimental_management(params, model_configs):
         else:
             print(f"Skipping PPL evaluation for {model_path} (not final checkpoint)...")
 
+        # TODO: do that later, but it takes a long time to run and is not needed for the main results
         # memorization curve: every checkpoint on every batch it has already seen
-        print(f"Evaluating memorization curve for {model_path}...")
-        for mem_batch_path in memorized_batches:
-            batch_cfg = convert_text_into_cfg(text=os.path.basename(mem_batch_path.replace('.data_batch.json', '')))
-            if not equal_dicts(dict_a=ckpt_cfg, dict_b=batch_cfg, ignore_keys=['batch_id']):
+        # print(f"Evaluating memorization curve for {model_path}...")
+        # for mem_batch_path in memorized_batches:
+        #     batch_cfg = convert_text_into_cfg(text=os.path.basename(mem_batch_path.replace('.data_batch.json', '')))
+        #     if not equal_dicts(dict_a=ckpt_cfg, dict_b=batch_cfg, ignore_keys=['batch_id']):
+        #         continue
+        #     data_batch_id = batch_cfg['batch_id']
+        #     if ckpt_cfg['batch_id'] < data_batch_id:
+        #         continue  # batch not seen yet by this checkpoint
+        #     _ckpt_cfg = ckpt_cfg.copy()
+        #     _ckpt_cfg['data_batch_id'] = data_batch_id
+        #     _ckpt_cfg['eval_batch_size'] = eval_batch_size
+        #     if is_up_to_date(mem_curve_df, _ckpt_cfg, required_cols):
+        #         continue
+        #     with open(mem_batch_path) as f:
+        #         batch_data = json.load(f)
+        #     results, debug_predictions = evaluate_single_batch_model(
+        #         model_path=model_path,
+        #         batch_data=batch_data,
+        #         truncation=params.truncation,
+        #         batch_size=eval_batch_size,
+        #         topk=topk,
+        #         collect_debug=params.collect_debug,
+        #         use_bf16=params.use_bf16,
+        #     )
+        #     print(f"batch accuracy: {results['accuracy']:.3f}  ppl: {results['ppl']:.2f}")
+
+        #     if params.collect_debug and results['accuracy'] > .7:
+        #         debug_file = f"{os.path.join(debug_dir, convert_cfg_into_text(_ckpt_cfg))}.json"
+        #         if not os.path.exists(debug_file):
+        #             with open(debug_file, 'w') as f:
+        #                 json.dump(debug_predictions, f, indent=4)
+
+        #     key_cfg = _ckpt_cfg.copy()
+        #     _ckpt_cfg.update(results)
+        #     mem_curve_df = upsert_df_row(
+        #         df_list=mem_curve_df, update_entry=_ckpt_cfg, key_cfg=key_cfg, csv_path=params.mem_curve_eval_csv
+        #     )
+
+
+def run_pretrained_inference(params, model_names):
+    """Evaluate pretrained model IDs on the same saved training datasets used by training."""
+    if not model_names:
+        raise ValueError("At least one pretrained model is required for inference.")
+
+    output_dir = os.path.dirname(os.path.abspath(params.inference_csv))
+    os.makedirs(output_dir, exist_ok=True)
+    inference_df = (
+        pd.read_csv(params.inference_csv) if os.path.exists(params.inference_csv) else pd.DataFrame()
+    )
+    required_cols = expected_columns(params.topk)
+    sample_datasets = load_datasets_list(data_dir=params.data_dir)
+    if not sample_datasets:
+        raise ValueError(f"No saved datasets found under {params.data_dir!r}.")
+
+    for data_sample in sample_datasets:
+        data_name = os.path.basename(data_sample)
+        data = load_dataset(data_dir=data_sample)
+        for model_name in model_names:
+            cfg = dict(model=model_name, init='pretrained', data_name=data_name)
+            if is_up_to_date(inference_df, cfg, required_cols):
+                print(f"Skipping {model_name} on {data_name}: inference results are already recorded.")
                 continue
-            data_batch_id = batch_cfg['batch_id']
-            if ckpt_cfg['batch_id'] < data_batch_id:
-                continue  # batch not seen yet by this checkpoint
-            _ckpt_cfg = ckpt_cfg.copy()
-            _ckpt_cfg['data_batch_id'] = data_batch_id
-            _ckpt_cfg['eval_batch_size'] = eval_batch_size
-            if is_up_to_date(mem_curve_df, _ckpt_cfg, required_cols):
-                continue
-            with open(mem_batch_path) as f:
-                batch_data = json.load(f)
-            results, debug_predictions = evaluate_single_batch_model(
-                model_path=model_path,
-                batch_data=batch_data,
+
+            print(f"Running pretrained inference: model={model_name}, dataset={data_name}")
+            results = evaluate_pretrained_model(
+                model_name=model_name,
+                data=data,
                 truncation=params.truncation,
-                batch_size=eval_batch_size,
-                topk=topk,
-                collect_debug=params.collect_debug,
+                batch_size=params.eval_batch_size,
+                topk=params.topk,
                 use_bf16=params.use_bf16,
             )
-            print(f"batch accuracy: {results['accuracy']:.3f}  ppl: {results['ppl']:.2f}")
-
-            if params.collect_debug and results['accuracy'] > .7:
-                debug_file = f"{os.path.join(debug_dir, convert_cfg_into_text(_ckpt_cfg))}.json"
-                if not os.path.exists(debug_file):
-                    with open(debug_file, 'w') as f:
-                        json.dump(debug_predictions, f, indent=4)
-
-            key_cfg = _ckpt_cfg.copy()
-            _ckpt_cfg.update(results)
-            mem_curve_df = upsert_df_row(
-                df_list=mem_curve_df, update_entry=_ckpt_cfg, key_cfg=key_cfg, csv_path=params.mem_curve_eval_csv
+            inference_df = upsert_df_row(
+                df_list=inference_df,
+                update_entry={**cfg, **results},
+                key_cfg=cfg,
+                csv_path=params.inference_csv,
             )
+    print(f"Inference results saved to {params.inference_csv}")
 
 
 def summarize_results(eval_csv, topk=DEFAULT_TOPK):
@@ -700,6 +758,7 @@ class Arguments:
         train_csv=None,
         eval_csv=None,
         mem_curve_eval_csv=None,
+        inference_csv=None,
     ):
         self.data_dir = data_dir
         self.models_dir = models_dir or f"models_{tag}"
@@ -723,6 +782,7 @@ class Arguments:
         self.train_csv = train_csv or f"tracker_gpt2_trained/trained_{tag}.csv"
         self.eval_csv = eval_csv or f"results_gpt2_ppl_train/ppl_train_eval_{tag}.csv"
         self.mem_curve_eval_csv = mem_curve_eval_csv or f"results_gpt2_mem_curve_eval/mem_curve_eval_{tag}.csv"
+        self.inference_csv = inference_csv or f"results_gpt2_inference/inference_{tag}.csv"
         self.lr_sweep_csv = f"results_gpt2_lr_sweep/lr_sweep_{tag}.csv"
         self.best_lr_csv = f"results_gpt2_lr_sweep/best_lrs_{tag}.csv"
 
@@ -730,21 +790,33 @@ class Arguments:
 if __name__ == "__main__":
     print(os.getcwd())
 
+    # Set to "inference" to evaluate pretrained GPT-2 models without training.
+    run_mode = "train"  #"inference"# "train" or "inference"
     # Choose a subset if needed, e.g. GPT2_MODELS[:2]
     sizes_to_run = GPT2_MODELS
-    # 'pretrained' = fine-tune the actual OpenAI weights; 'scratch' = same architecture, random init.
-    # Use ['pretrained', 'scratch'] to run both.
-    inits_to_run = 'scratch'
+    if run_mode == "inference":
+        params = Arguments(
+            data_dir="./original_training_data/scaling_curve_small",
+            eval_batch_size=2,
+            truncation=True,
+            tag="hf_gpt2_pretrained_inference",
+        )
+        run_pretrained_inference(params, model_names=sizes_to_run)
+        summarize_results(params.inference_csv, topk=params.topk)
+    elif run_mode == "train":
+        # 'pretrained' fine-tunes OpenAI weights; 'scratch' initializes random weights.
+        inits_to_run = 'pretrained'
+        model_configs = [dict(model=m, init=inits_to_run) for m in sizes_to_run]
 
-    model_configs = [dict(model=m, init=inits_to_run) for m in sizes_to_run]
-
-    params = Arguments(
-        data_dir="./original_training_data/scaling_curve_small",
-        batch_size=2,
-        eval_batch_size=2,
-        epochs=1,
-        truncation=True,
-        tag=f"hf_gpt2_{inits_to_run}_scaling_curve_lr_swept"
-    )
-    experimental_management(params, model_configs=model_configs)
-    summarize_results(params.eval_csv, topk=params.topk)
+        params = Arguments(
+            data_dir="./original_training_data/scaling_curve_small",
+            batch_size=2,
+            eval_batch_size=2,
+            epochs=1,
+            truncation=True,
+            tag=f"hf_gpt2_{inits_to_run}_noclip_scaling_curve_lr_swept"
+        )
+        experimental_management(params, model_configs=model_configs)
+        summarize_results(params.eval_csv, topk=params.topk)
+    else:
+        raise ValueError(f"Unknown run_mode {run_mode!r}; use 'train' or 'inference'.")
